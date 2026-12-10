@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="24" y1="24" x2="232" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B2838"/>
+      <stop offset="100%" stop-color="#0E1722"/>
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2EE572"/>
+      <stop offset="100%" stop-color="#0EA84B"/>
+    </linearGradient>
+    <linearGradient id="tile1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#15803D" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="tile2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#0369A1" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="tile3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#B45309" stop-opacity="0.42"/>
+    </linearGradient>
+    <clipPath id="clip1"><rect x="46" y="64" width="76" height="70" rx="12"/></clipPath>
+    <clipPath id="clip2"><rect x="134" y="64" width="76" height="70" rx="12"/></clipPath>
+    <clipPath id="clip3"><rect x="46" y="146" width="76" height="70" rx="12"/></clipPath>
+    <clipPath id="clip4"><rect x="134" y="146" width="76" height="70" rx="12"/></clipPath>
+  </defs>
+
+  <!-- Outer rounded film-collage container (~10% safe margin baked in) -->
+  <rect x="24" y="24" width="208" height="208" rx="40" fill="url(#bgGrad)" stroke="url(#greenGrad)" stroke-width="6"/>
+
+  <!-- Top film-strip sprocket holes (signals movie/TV stills) -->
+  <rect x="52" y="38" width="18" height="10" rx="4" fill="#2EE572" opacity="0.85"/>
+  <rect x="82" y="38" width="18" height="10" rx="4" fill="#2EE572" opacity="0.55"/>
+  <rect x="156" y="38" width="18" height="10" rx="4" fill="#2EE572" opacity="0.55"/>
+  <rect x="186" y="38" width="18" height="10" rx="4" fill="#2EE572" opacity="0.85"/>
+  <!-- Center subtle Douban-style bar -->
+  <rect x="112" y="40" width="32" height="6" rx="3" fill="#94A3B8" opacity="0.5"/>
+
+  <!-- Tile 1 (Top-Left): Primary Front-Face Character Anchor -->
+  <rect x="46" y="64" width="76" height="70" rx="12" fill="url(#tile1)" stroke="#2EE572" stroke-width="3"/>
+  <g clip-path="url(#clip1)">
+    <!-- Head & shoulders front anchor -->
+    <circle cx="84" cy="91" r="14" fill="#ECFDF5"/>
+    <path d="M58 136 C58 118 69 111 84 111 C99 111 110 118 110 136 Z" fill="#A7F3D0"/>
+    <!-- Subtle focus reticle corners -->
+    <path d="M54 78 V72 H60 M114 78 V72 H108" stroke="#4ADE80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Tile 2 (Top-Right): Second Still (Different Framing/Angle) -->
+  <rect x="134" y="64" width="76" height="70" rx="12" fill="url(#tile2)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="2"/>
+  <g clip-path="url(#clip2)">
+    <circle cx="176" cy="90" r="13" fill="#E0F2FE"/>
+    <path d="M148 136 C150 117 162 110 176 110 C190 110 200 118 202 136 Z" fill="#7DD3FC"/>
+    <!-- Subtle background scene shape -->
+    <rect x="142" y="72" width="14" height="22" rx="3" fill="#38BDF8" opacity="0.28"/>
+  </g>
+
+  <!-- Tile 3 (Bottom-Left): Third Still (Upper-body / Costume Variation) -->
+  <rect x="46" y="146" width="76" height="70" rx="12" fill="url(#tile3)" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="2"/>
+  <g clip-path="url(#clip3)">
+    <circle cx="84" cy="173" r="12" fill="#FEF3C7"/>
+    <path d="M61 218 C62 199 71 192 84 192 C97 192 106 199 107 218 Z" fill="#FCD34D"/>
+    <!-- Collar V-notch to hint different outfit -->
+    <path d="M77 193 L84 205 L91 193" stroke="#92400E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Tile 4 (Bottom-Right): Verified Lossless / Video Frame Extract Tile -->
+  <rect x="134" y="146" width="76" height="70" rx="12" fill="url(#greenGrad)"/>
+  <g clip-path="url(#clip4)">
+    <!-- Clean camera/frame-capture viewfinder + play/frame icon -->
+    <rect x="149" y="160" width="46" height="32" rx="6" fill="#0B1F14" fill-opacity="0.25" stroke="#FFFFFF" stroke-width="3"/>
+    <polygon points="168,169 168,183 181,176" fill="#FFFFFF"/>
+    <!-- Check / verified bar at bottom -->
+    <rect x="155" y="199" width="34" height="6" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  </g>
+</svg>

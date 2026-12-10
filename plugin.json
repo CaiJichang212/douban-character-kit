@@ -1,0 +1,12 @@
+{
+  "name": "douban-character-kit",
+  "displayName": "Douban Character Kit",
+  "version": "2.0.0",
+  "description": "High-performance Douban actor-character stills toolkit: filtered concurrent fetch, deduplicated contact sheets, lossless PNG collages with RMSE verification, and optional ffmpeg local video frame extraction.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "从豆瓣条目抓取指定主演的剧照，筛选每人最多 4 张代表图并生成无损拼图",
+    "探测这个豆瓣条目的演职员表和剧照总数",
+    "用本地正片视频为缺少清晰正脸的角色补抽一帧并重新拼接无损大图"
+  ]
+}
