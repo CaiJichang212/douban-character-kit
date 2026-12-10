@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 "$SELF_DIR/actor_photos.py" "$@"
