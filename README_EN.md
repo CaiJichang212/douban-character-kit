@@ -23,13 +23,13 @@
   </p>
 
   <p>
-    <a href="#-key-features">Key Features</a> •
-    <a href="#-showcase">Showcase</a> •
-    <a href="#-dual-track-architecture">Architecture</a> •
-    <a href="#-benchmarks">Benchmarks</a> •
-    <a href="#-quick-start">Quick Start</a> •
-    <a href="#-cli-reference--project-structure">CLI Reference</a> •
-    <a href="#-license">License</a>
+    <a href="#features">Key Features</a> •
+    <a href="#showcase">Showcase</a> •
+    <a href="#architecture">Architecture</a> •
+    <a href="#benchmarks">Benchmarks</a> •
+    <a href="#quick-start">Quick Start</a> •
+    <a href="#cli-reference">CLI Reference</a> •
+    <a href="#license">License</a>
   </p>
 </div>
 
@@ -37,6 +37,7 @@
 
 > **One-Liner**: Give it a Douban `subject-id` and run two parallel tracks — building a **high-recognition actor-character stills library** (concurrent fetch → SHA-256 deduplicated & auto-paged contact sheets → parallel visual anchor selection → original-resolution lossless PNG collages verified at `RMSE = 0` → optional `ffmpeg` frame extraction) alongside **official horizontal & vertical Chinese poster scanning, fake-Chinese risk filtering, native JPG downloading, and strict local archiving**.
 
+<a id="features"></a>
 ## ✨ Key Features
 
 - **🎭 Cast-Only Actor & Role Parsing**: Defaults to `--cast-only`, parsing exclusively from the "Cast" section with non-empty role protection so lead actors who also serve as executive producers are never overwritten into `_非角色`. Supports voice roles (`配 ...`), nested `(uncredited)` parentheses, and hyphenated/initialed transliterations (`古古·姆巴塔-劳`, `理查德·E·格兰特`, `T·瑞安·莫尼`).
@@ -50,6 +51,7 @@
 
 ---
 
+<a id="showcase"></a>
 ## 🖼️ Showcase
 
 <div align="center">
@@ -58,6 +60,7 @@
 
 ---
 
+<a id="architecture"></a>
 ## 🏗️ Dual-Track Architecture
 
 Track A (Stills) and Track B (Posters) launch in parallel on Turn 1 and share `.douban_session.json`, decoupling heavy browsing from browser agents and keeping main conversation context lean:
@@ -83,6 +86,7 @@ flowchart LR
 
 ---
 
+<a id="benchmarks"></a>
 ## ⚡ Benchmarks
 
 Real-world improvements distilled from production runs across *The Wind Blows*, *Signal*, and *Loki Season 1* (see [`references/error-playbook.md`](./skills/actor-character-photos/references/error-playbook.md)):
@@ -98,6 +102,7 @@ Real-world improvements distilled from production runs across *The Wind Blows*, 
 
 ---
 
+<a id="quick-start"></a>
 ## 🚀 Quick Start
 
 ### 1. Prerequisites
@@ -145,6 +150,7 @@ python3 "$TOOL" posters-archive --scan-json "./posters/_海报候选/posters_can
 
 ---
 
+<a id="cli-reference"></a>
 ## 🛠️ CLI Reference & Project Structure
 
 <details>
@@ -209,6 +215,7 @@ If this project helps your film analysis or narration workflow, please consider 
 
 ---
 
+<a id="license"></a>
 ## 📄 License
 
 This project is released under the [**Douban Character Kit Non-Commercial License (v1.0)**](./LICENSE):

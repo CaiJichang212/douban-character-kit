@@ -23,13 +23,13 @@
   </p>
 
   <p>
-    <a href="#-核心特性">核心特性</a> •
-    <a href="#-效果展示">效果展示</a> •
-    <a href="#-双轨并行架构与工作流">双轨工作流</a> •
-    <a href="#-实战效能对比">实战效能</a> •
-    <a href="#-快速开始">快速开始</a> •
-    <a href="#-cli-工具链与目录结构">CLI 工具链</a> •
-    <a href="#-开源协议">开源协议</a> •
+    <a href="#features">核心特性</a> •
+    <a href="#showcase">效果展示</a> •
+    <a href="#architecture">双轨工作流</a> •
+    <a href="#benchmarks">实战效能</a> •
+    <a href="#quick-start">快速开始</a> •
+    <a href="#cli-reference">CLI 工具链</a> •
+    <a href="#license">开源协议</a> •
     <a href="#推荐">推荐</a>
   </p>
 </div>
@@ -38,6 +38,7 @@
 
 > **一句话定位**：只需提供一个豆瓣条目 `subject-id`，即可在 Antigravity 或命令行中双轨并行完成**「演员—角色」高辨识度剧照库构建（并发抓取 → 去重分页联系表 → 多子代理视觉筛选 → 原分辨率无损 PNG 拼图与 RMSE 像素零误差校验 → 可选 `ffmpeg` 正片补帧）**与**中文官方横版/竖版高清海报扫描、排雷筛选、原图 JPG 下载与本地强校验归档**。
 
+<a id="features"></a>
 ## ✨ 核心特性
 
 - **🎭 Cast-Only 精准演职员与译名解析**：默认 `--cast-only` 仅解析「演员 Cast」区块并对已有非空角色实行防覆写保护，彻底根治“主演兼任制片人被抹空归入 `_非角色`”的经典顽疾；兼容配音 `(配 ...)`、嵌套括号 `(uncredited)`，完整保留外国译名连字符与中间缩写字母（如 `古古·姆巴塔-劳`、`理查德·E·格兰特`、`T·瑞安·莫尼`）。
@@ -51,6 +52,7 @@
 
 ---
 
+<a id="showcase"></a>
 ## 🖼️ 效果展示
 
 <div align="center">
@@ -59,6 +61,7 @@
 
 ---
 
+<a id="architecture"></a>
 ## 🏗️ 双轨并行架构与工作流
 
 剧照轨与海报轨可在首轮并行启动并共享同一份 PoW Session 缓存（`.douban_session.json`），实现**海选零浏览器消耗、视觉筛选零主上下文污染、交付全链路可追溯**：
@@ -84,6 +87,7 @@ flowchart LR
 
 ---
 
+<a id="benchmarks"></a>
 ## ⚡ 实战效能对比
 
 基于《疾风劲草》《第二个信号》《洛基 第一季》三部影视作品的真实踩坑复盘（详见 [`references/error-playbook.md`](./skills/actor-character-photos/references/error-playbook.md)）：
@@ -99,6 +103,7 @@ flowchart LR
 
 ---
 
+<a id="quick-start"></a>
 ## 🚀 快速开始
 
 ### 1. 环境准备
@@ -160,6 +165,7 @@ python3 "$TOOL" posters-archive --scan-json "./海报/_海报候选/posters_cand
 
 ---
 
+<a id="cli-reference"></a>
 ## 🛠️ CLI 工具链与目录结构
 
 <details>
@@ -235,6 +241,7 @@ python3 -m unittest discover -s tests -v
 
 ---
 
+<a id="license"></a>
 ## 📄 开源协议
 
 本项目采用 [**Douban Character Kit Non-Commercial License (v1.0)**](./LICENSE) 开源：
