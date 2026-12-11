@@ -1,4 +1,4 @@
-# Douban Character Kit (`douban-character-kit`) v3.0.0
+# Douban Character Kit (`douban-character-kit`) v1.5.0
 
 面向影视解说、拉片与台词-人物对应场景的全局插件，提供从豆瓣演员剧照抓取、去重分页联系表、视觉筛选、无损 PNG 拼图、RMSE 像素校验、可选 `ffmpeg` 本地正片补帧，到**中文版横版/竖版官方海报扫描、浏览器「查看大图」下载 JPG 与本地校验归档**的一站式高性能流水线。
 

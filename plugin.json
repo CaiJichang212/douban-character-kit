@@ -1,7 +1,7 @@
 {
   "name": "douban-character-kit",
   "displayName": "Douban Character Kit",
-  "version": "3.0.0",
+  "version": "1.5.0",
   "description": "High-performance Douban actor-character stills & Chinese poster toolkit: Cast-only parsing, concurrent detail/CDN fetch, auto-paged contact sheets, lossless PNG collages with RMSE verification, optional ffmpeg frame extraction, and Chinese horizontal/vertical JPG poster scan + archive.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
