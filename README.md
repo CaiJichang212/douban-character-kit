@@ -64,25 +64,22 @@
 剧照轨与海报轨可在首轮并行启动并共享同一份 PoW Session 缓存（`.douban_session.json`），实现**海选零浏览器消耗、视觉筛选零主上下文污染、交付全链路可追溯**：
 
 ```mermaid
-flowchart TD
-    IN["输入豆瓣 subject-id & 输出目录"] --> A1
+flowchart LR
+    IN["豆瓣 subject-id"] --> A1
     IN --> B1
 
-    subgraph TA ["轨道 A：演员—角色剧照库"]
-        A1["A1. inspect / fetch<br/>Cast-only 解析 + 并发抓取 + 24张/页去重联系表"] --> A2["A2. 分组并行视觉筛选<br/>轻量视觉子代理 (≤6-8张/批) 产出 keep.json"]
-        A2 --> A3["A3. prune 一键闭环<br/>整目录备份 → 清理 → 无损 PNG 拼图 → RMSE=0 校验"]
-        A3 -.->|缺常规正脸锚点| A4["A4. 可选 extract-frame / compose<br/>ffmpeg 正片补帧 & 局部无损重拼"]
+    subgraph TA ["剧照轨"]
+        direction LR
+        A1["fetch 并发抓取 & 分页联系表"] --> A2["视觉筛选 keep.json"] --> A3["prune 无损 2×2 拼图 (RMSE=0)"]
     end
 
-    subgraph TB ["轨道 B：中文官方横/竖版海报"]
-        B1["B1. posters-scan (5-10s 免登录)<br/>全页扫描 + 宽高分层 + 汉化/饭制/蓝光风险标"] --> B2["B2. 视觉子代理 1 轮排雷<br/>核验真实中文片名与官方质感，锁定 photo_id"]
-        B2 --> B3["B3. 浏览器直达锁定 ID<br/>检登录态 → Alt+Click「查看大图」下载原图 JPG"]
-        B3 --> B4["B4. posters-archive 强校验归档<br/>真 JPEG 魔数 + 方向/分辨率核验 + _海报清单.csv"]
+    subgraph TB ["海报轨"]
+        direction LR
+        B1["posters-scan 免登录扫描"] --> B2["视觉排雷锁 ID"] --> B3["Alt+Click 下载 & 校验归档"]
     end
 
-    A1 -.->|复用 .douban_session.json| B1
-    A3 --> OUT["交付：人物无损拼图库 + 中文高清海报库 + 完整校验报告"]
-    B4 --> OUT
+    A3 --> OUT["人物拼图库 + 中文海报库"]
+    B3 --> OUT
 ```
 
 ---

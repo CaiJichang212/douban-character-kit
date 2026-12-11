@@ -63,25 +63,22 @@
 Track A (Stills) and Track B (Posters) launch in parallel on Turn 1 and share `.douban_session.json`, decoupling heavy browsing from browser agents and keeping main conversation context lean:
 
 ```mermaid
-flowchart TD
-    IN["Input: Douban subject-id & Output Dir"] --> A1
+flowchart LR
+    IN["Douban subject-id"] --> A1
     IN --> B1
 
-    subgraph TA ["Track A: Actor-Character Stills"]
-        A1["A1. inspect / fetch<br/>Cast-only parsing + Concurrent fetch + 24/page dedup sheets"] --> A2["A2. Parallel Visual Selection<br/>Vision subagents (≤6-8 sheets/batch) output keep.json"]
-        A2 --> A3["A3. prune Atomic Loop<br/>Backup → Prune → Lossless 2x2 PNG → RMSE=0 Verify"]
-        A3 -.->|Missing neutral close-up| A4["A4. Optional extract-frame / compose<br/>ffmpeg frame extraction & local re-compose"]
+    subgraph TA ["Stills Track"]
+        direction LR
+        A1["fetch Concurrent & Paged Sheets"] --> A2["Visual Filter keep.json"] --> A3["prune Lossless 2×2 PNG (RMSE=0)"]
     end
 
-    subgraph TB ["Track B: Official Chinese Posters"]
-        B1["B1. posters-scan (5-10s, No Login)<br/>Full scan + Aspect tiering + Fake-CN risk flags"] --> B2["B2. 1-Turn Visual Filtering<br/>Verify authentic CN title & official quality, lock photo_id"]
-        B2 --> B3["B3. Direct Browser Download<br/>Check login → Alt+Click View Original JPG"]
-        B3 --> B4["B4. posters-archive Verification<br/>True JPEG magic + Orientation/Dims + _海报清单.csv"]
+    subgraph TB ["Posters Track"]
+        direction LR
+        B1["posters-scan No-Login Scan"] --> B2["Visual Filter & Lock ID"] --> B3["Alt+Click & JPEG Archive"]
     end
 
-    A1 -.->|Share .douban_session.json| B1
-    A3 --> OUT["Deliverables: Lossless Character Collages + HD CN Posters + Audit Report"]
-    B4 --> OUT
+    A3 --> OUT["Character Collages + CN Posters"]
+    B3 --> OUT
 ```
 
 ---
