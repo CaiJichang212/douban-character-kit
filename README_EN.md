@@ -2,10 +2,10 @@
   <img src="assets/logo.svg" alt="Douban Character Kit Logo" width="108" />
   <h1>Douban Character Kit</h1>
   <p>
-    <strong>High-Performance Dual-Track Douban Actor-Character Stills &amp; Official Chinese Poster Toolkit</strong>
+    <strong>High-Performance Multi-Season Douban Stills, Official Posters &amp; Wallpapers, and Local Video Frame Extraction Engine</strong>
   </p>
   <p>
-    <em>Built for film narration, shot-by-shot analysis, and dialogue-to-character attribution — Cast-Only Parsing, Auto-Paged Contact Sheets, Lossless PNG Collages (RMSE = 0), and Decoupled Poster Archiving.</em>
+    <em>Built for film narration, shot-by-shot analysis, and multi-season character attribution — Verified Search, Cross-Season Reuse, CDN Direct Download (8.4× Faster), Subtitle/Audio-Aligned Frame Sweeping, and Lossless PNG Collages (RMSE = 0).</em>
   </p>
 
   <p>
@@ -13,13 +13,13 @@
   </p>
 
   <p>
-    <a href="https://github.com/CaiJichang212/douban-character-kit/releases"><img src="https://img.shields.io/badge/Version-v1.5.0-blue?style=flat-square" alt="Version v1.5.0" /></a>
+    <a href="https://github.com/CaiJichang212/douban-character-kit/releases"><img src="https://img.shields.io/badge/Version-v1.6.0-blue?style=flat-square" alt="Version v1.6.0" /></a>
     <a href="https://github.com/CaiJichang212/douban-character-kit/stargazers"><img src="https://img.shields.io/github/stars/CaiJichang212/douban-character-kit?style=flat-square&logo=github" alt="GitHub Stars" /></a>
     <a href="https://github.com/CaiJichang212/douban-character-kit/network/members"><img src="https://img.shields.io/github/forks/CaiJichang212/douban-character-kit?style=flat-square&logo=git" alt="GitHub Forks" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-orange?style=flat-square" alt="Non-Commercial License" /></a>
     <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9+" />
     <img src="https://img.shields.io/badge/Collage-Lossless%20PNG%20(RMSE%3D0)-007808?style=flat-square" alt="Lossless PNG RMSE=0" />
-    <img src="https://img.shields.io/badge/Pipeline-Stills%20%2B%20CN%20Posters-8A2BE2?style=flat-square" alt="Dual-Track Pipeline" />
+    <img src="https://img.shields.io/badge/Pipeline-Stills%20%2B%20Posters%2FWP%20%2B%20Frames-8A2BE2?style=flat-square" alt="Multi-Season Pipeline" />
   </p>
 
   <p>
@@ -35,19 +35,22 @@
 
 ---
 
-> **One-Liner**: Give it a Douban `subject-id` and run two parallel tracks — building a **high-recognition actor-character stills library** (concurrent fetch → SHA-256 deduplicated & auto-paged contact sheets → parallel visual anchor selection → original-resolution lossless PNG collages verified at `RMSE = 0` → optional `ffmpeg` frame extraction) alongside **official horizontal & vertical Chinese poster scanning, fake-Chinese risk filtering, native JPG downloading, and strict local archiving**.
+> **One-Liner**: End-to-end multi-season media preparation — start with **Phase 0 verified subject `search` & cross-season `reuse-season`**, then fan out across three tracks: **actor-character stills** (`--by-personage` list filtering / `--from-browser-json` bridge → auto-paged contact sheets → lossless `RMSE = 0` PNG collages), **CN/overseas official posters & `type=W` wallpapers** (`posters-scan` → `posters-download` CDN `l/public` direct download at `0.72s/img`), and **batch subtitle/audio-aligned local video frame sweeping** (`extract-frames-batch`).
 
 <a id="features"></a>
-## ✨ Key Features
+## ✨ Key Features (v1.6.0)
 
-- **🎭 Cast-Only Actor & Role Parsing**: Defaults to `--cast-only`, parsing exclusively from the "Cast" section with non-empty role protection so lead actors who also serve as executive producers are never overwritten into `_非角色`. Supports voice roles (`配 ...`), nested `(uncredited)` parentheses, and hyphenated/initialed transliterations (`古古·姆巴塔-劳`, `理查德·E·格兰特`, `T·瑞安·莫尼`).
-- **⚡ Controlled Concurrency, Auto PoW Solver & Session Sharing**: Automatically solves Douban's SHA-512 Proof-of-Work challenge (`sec.douban.com/c`) and caches cookies for 6 hours (`.douban_session.json`), shared across `fetch` and `posters-scan`. Uses `--detail-workers 4` with a global token bucket + dynamic backoff, a separate CDN image thread pool, and **1-second Fail-Fast (exit code `2`)** in offline sandboxes.
-- **🗂️ SHA-256 Deduplication & 24/Page Auto-Paged Contact Sheets**: Collapses byte-identical duplicate uploads and automatically splits large actor folders into `_p1.jpg`, `_p2.jpg` (24 thumbnails/page), preventing 100–200+ still lead roles from turning into unreadable mega-sheets and keeping parallel vision subagent batches cleanly bounded (`≤ 6–8` sheets per worker).
-- **🖼️ Lossless Original-Resolution PNG Collages + Automated `RMSE = 0` Verification**: `prune` executes a single atomic loop — full backup & file-count verification → redundant cleanup → `montage -gravity NorthWest -tile 2x -geometry +12+12` (zero downscaling) → manifest & README update → automated SHA-256 & `magick compare -metric RMSE = 0 (0)` pixel-exact check → compact `_总览预览.jpg` overview.
-- **🎞️ Optional `ffmpeg` Local Episode Frame Extraction**: When a character lacks clean neutral close-ups (automatically flagged with `⚠️ 缺常规清晰锚点`), `extract-frame --recompose` extracts a lossless frame from local video and re-composes the collage; exits cleanly (`0`) if no video is present.
-- **🧧 Decoupled Official Chinese Poster Engine**:
-  - `posters-scan` scans all poster pages (`type=R`) without login in 5–10s, classifies `horizontal` / `vertical` / `square` (aspect ratio `≥ 1.15`), fetches true high-res dimensions, and flags `[!汉化/饭制/蓝光]` risks to eliminate 4 common "fake Chinese" traps (mislabeled foreign posters, fan-translated watermarks, fan-made edits, and Blu-ray box photos).
-  - Browser automation never browses pages — it jumps straight to visually locked `photo_id`s and triggers native JPG downloads via `Alt+Click` on "查看大图", followed by `posters-archive` enforcing true `JPEG` magic bytes, orientation, and resolution (`≥ 400px`).
+- **🔍 Phase 0 Subject Verification & Cross-Season Reuse**: New `search` subcommand queries Douban's official `subject_suggest` API (with `--year` filtering) to eliminate hallucinated subject IDs and "fake 403 / real 404" traps; `reuse-season` inherits prior-season character folders and universal map/sigil wallpapers, normalizes `01_`..`04_` filename order prefixes, and outputs exact gap lists (`reused_full`, `reused_shortfall`, `missing_targets`).
+- **🎭 Personage-Filtered Stills + Role-Map + Anti-Gate Bridge**:
+  - `fetch --by-personage` uses Douban's native `appeared_personage_ids` list parameter, slashing 2,500+ detail-page storms down to ~14 list requests (**>99% reduction**). Paired with a **5-consecutive-403 circuit breaker** and 5 granular Fail-Fast exit codes (`0` OK, `1` Error, `2` Sandbox offline, `3` HTTP 404, `4` `sec.douban.com/b` login/IP gate).
+  - On exit code `4`, switch with **0 retries** to the compliant `--from-browser-json` bridge (logged-in browser exports list JSON; Python downloads from `img*.doubanio.com` CDN at full speed). `--role-map` parses local Markdown/CSV/JSON character tables so Western TV casts missing `(饰 XXX)` never collapse into `_非角色/`.
+- **🧧 Unified Posters & Wallpapers + CDN `l/public` Fast-Path**:
+  - `posters-scan --media-type RW --region-mode auto --top 72` scans both posters (`R`) and wallpapers (`W`) in one shared session, automatically expanding to top-liked overseas official key art when CN candidates are empty while flagging fake-CN / fan-sub / doodle / Blu-ray box traps.
+  - New `posters-download` fetches `l/public` concurrently from CDN (**`0.72s/img`**, **`8.4×` faster** than browser `Alt+Click`), validating true `JPEG` (`FF D8 FF`) magic bytes and `--min-long-edge 1000`, outputting `needs_raw_fallback` only for items requiring browser `Alt+Click` `raw/public`.
+- **🎞️ Batch Subtitle/Audio-Aligned Local Video Frame Sweeping (`extract-frames-batch`)**:
+  - Zero third-party Python dependencies (pure stdlib + `ffmpeg`/`ffprobe` + ImageMagick). Auto-pairs multi-episode videos (`S03E05`/`E05`/`第05集`) with `.ass`/`.srt`, parses `.ass` `[Character]` markers, auto-corrects `23.976→25fps` drift and intro/cut offsets (`--audio-align` 300–3400Hz voice envelope cross-correlation), sweeps every `--sweep-step 4`s avoiding hardcoded subtitles (`--avoid-subs`), and builds `_联系表_补帧/` sheets — lifting first-pass hit rates from `3.1%` to **`>90%`**.
+- **🖼️ Lossless PNG Collages & Backward-Compatible `RMSE = 0` QA**:
+  - `prune` / `reuse-season` apply `01_`..`04_` prefixes so lexicographical order always equals anchor order; `verify` also reads `keep.json` order for legacy unprefixed folders (`59/59` `RMSE = 0` with zero file edits); `compose --reconcile-manifest` syncs manual edits back to `keep.json` and `_抓取清单.csv`. Zero `PIL` dependency throughout.
 
 ---
 
@@ -61,44 +64,33 @@
 ---
 
 <a id="architecture"></a>
-## 🏗️ Dual-Track Architecture
-
-Track A (Stills) and Track B (Posters) launch in parallel on Turn 1 and share `.douban_session.json`, decoupling heavy browsing from browser agents and keeping main conversation context lean:
+## 🏗️ v4 Multi-Season Architecture
 
 ```mermaid
 flowchart LR
-    IN["Douban subject-id"] --> A1
-    IN --> B1
-
-    subgraph TA ["Stills Track"]
-        direction LR
-        A1["fetch Concurrent & Paged Sheets"] --> A2["Visual Filter keep.json"] --> A3["prune Lossless 2×2 PNG (RMSE=0)"]
-    end
-
-    subgraph TB ["Posters Track"]
-        direction LR
-        B1["posters-scan No-Login Scan"] --> B2["Visual Filter & Lock ID"] --> B3["Alt+Click & JPEG Archive"]
-    end
-
-    A3 --> OUT["Character Collages + CN Posters"]
-    B3 --> OUT
+    P0["Phase 0: search + reuse-season\nSubject Check + Reuse + Gap Diff"] --> TA["Track A: Stills\nfetch --by-personage / --from-browser-json\n+ --role-map + Paged Sheets"]
+    P0 --> TB["Track B: Posters & Wallpapers\nposters-scan (R+W, region-mode auto)\n+ posters-download (CDN 0.72s/img)"]
+    TA --> TC["Track C: Local Video Frames\nextract-frames-batch\nFPS/Audio Align + Dense Sweep"]
+    TA --> M["Visual Filter -> prune / compose / verify\n01_..04_ Order + RMSE = 0"]
+    TC --> M
+    TB --> D["Official Posters & Wallpapers + CSV"]
 ```
 
 ---
 
 <a id="benchmarks"></a>
-## ⚡ Benchmarks
+## ⚡ Benchmarks (*Game of Thrones* S2 & S3 Production Post-Mortems)
 
-Real-world improvements distilled from production runs across *The Wind Blows*, *Signal*, and *Loki Season 1* (see [`references/error-playbook.md`](./skills/actor-character-photos/references/error-playbook.md)):
+Measured across five real-world runs including *Game of Thrones* Season 2 (`6558062`, `54m 09s` wall / `37m 35s` active) and Season 3 (`10590706`, `65m 08s` wall / `59m 44s` active) (see [`references/error-playbook.md`](./skills/actor-character-photos/references/error-playbook.md)):
 
-| Scenario | Legacy / Manual Pain Point | `douban-character-kit` v1.5.0 |
+| Scenario | Legacy / v1.5.0 Production Bottleneck (S2 & S3) | `douban-character-kit` v1.6.0 |
 | :--- | :--- | :--- |
-| **900-Still Series Detail Fetch** | Serial fetching took **9m 14s** | `--detail-workers 4` + token bucket backoff → **2–3 min** |
-| **CN Poster Discovery & Download** | Browser pagination took **23m 27s** & 125k tokens | `posters-scan` in **5–10s** + 1-turn ID lock + `Alt+Click` |
-| **219-Still Lead Actor Sheet** | Unreadable mega-sheet | SHA-256 dedup + **24/page** auto-pagination (`_p1`/`_p2`) |
-| **Lead Actor Also Credited as Producer** | Empty producer role overwrote cast role (221 misfiled) | `--cast-only` + non-empty protection + `celebrity_id` key (**0 misfiled**) |
-| **Offline Sandbox Execution** | 24s futile backoff retries & async race | **< 1s Fail-Fast** with exit code `2` |
-| **Lossless & Format QA** | Manual checks missed `.webp` spoofs or scaling | Automated `RMSE = 0 (0)` & true `JPEG` magic verification |
+| **End-to-End Season Active Time** | S2 active **`37m 35s`** (`54m 09s` wall); S3 active **`59m 44s`** (`65m 08s` wall) | **S2: `10–13 min` (-68% to -73%)**; **S3: `9–12 min` CLI (-80% to -85%) / `14–18 min` browser-JSON** |
+| **Large Series Stills & 403 Ban** | S2 hit IP 403 at `[226/2508]` detail pages; S3 serial browser scan took `26m 54s` | `fetch --by-personage` (**2,508 → ~14 requests, >99% drop**) + 403 circuit breaker + `--from-browser-json` |
+| **Poster / Wallpaper Downloads** | S2 browser `Alt+Click` 32 files took `193s` (**`6.03s/img`**); CN filter dropped 99% US posters | `posters-scan --media-type RW --region-mode auto` + `posters-download` CDN (**`0.72s/img`**, **`8.4×` faster**) |
+| **Local Video Frame Extraction** | S2 naive timestamp sampling missed **31/32 (`3.1%` hit)**; S3 `25fps` drifted `-415.9s` (`9m 57s` scripting) | `extract-frames-batch --fps-scale auto --audio-align --sweep-step 4 --avoid-subs` → **`>90%` hit in 1–2 min** |
+| **Subject ID & 404/403 Handling** | S3 wrong ID `10463024` (404 disguised as `sec.douban.com/b` 403) wasted **`12m 08s`** | `search` verification + exit `3` (404) / `4` (gate) **0-retry Fail-Fast (`< 10s`)** |
+| **Cross-Season Reuse & `verify`** | `11/15` (S2) & `14/42` (S3) reused collages false-failed `RMSE`; `PIL` import errors | `reuse-season` + `01_..04_` prefix + `keep.json`-aware `verify` (**`59/59` pass**) + zero `PIL` |
 
 ---
 
@@ -107,13 +99,11 @@ Real-world improvements distilled from production runs across *The Wind Blows*, 
 
 ### 1. Prerequisites
 
-- **Python 3.9+** with `requests` and `beautifulsoup4`
-- **ImageMagick** (`montage`, `magick` / `compare` — on macOS: `brew install imagemagick`)
-- **Optional: `ffmpeg`** (only for `extract-frame`; safely skipped if unavailable)
+- **Python 3.9+** with `requests` and `beautifulsoup4` (**zero `Pillow/PIL` dependency**)
+- **ImageMagick** (`montage`, `magick` / `compare` — macOS: `brew install imagemagick`)
+- **Optional: `ffmpeg` & `ffprobe`** (for `extract-frames-batch` / `extract-frame`; safely skipped if unavailable)
 
 ### 2. Installation
-
-Clone into the Antigravity global plugins directory (recommended) or a project's `.agents/plugins/` directory:
 
 ```bash
 # Global install (recommended)
@@ -127,25 +117,41 @@ mkdir -p ~/.local/bin
 ln -sf ~/.gemini/config/plugins/douban-character-kit/skills/actor-character-photos/scripts/actor-character-photos ~/.local/bin/actor-character-photos
 ```
 
-### 3. Minimal CLI Example
+### 3. Minimal CLI Example (v4 Multi-Season Workflow)
 
 ```bash
 TOOL=~/.gemini/config/plugins/douban-character-kit/skills/actor-character-photos/scripts/actor_photos.py
 
-# 1) Track A: Fetch labeled cast stills & build 24/page dedup contact sheets
-python3 "$TOOL" fetch --subject-id 26826330 --out "./stills" \
-  --cast-only --only-labeled --detail-workers 4 --with-sheets --max-per-sheet 24 --json
+# Phase 0-1) Verify exact Douban subject-id (never guess)
+python3 "$TOOL" search --query "权力的游戏 第三季" --year 2013 --json
 
-# 2) After visual selection writes keep.json, run atomic backup + prune + lossless collage + RMSE verify
-python3 "$TOOL" prune --dir "./stills" --keep "./stills/keep.json" --subject-id 26826330 --json
+# Phase 0-2) Reuse prior-season character folders & universal wallpapers, compute gap list
+python3 "$TOOL" reuse-season \
+  --from-season "./S2/stills" --from-season "./S1/stills" \
+  --to-dir "./S3/stills" --character-doc "./S3/characters.md" \
+  --copy-universal-wallpapers --posters-from "./S2/posters" --posters-to "./S3/posters" --json
 
-# 3) Track B: Reuse PoW cookie cache to scan all posters in 5-10s
-python3 "$TOOL" posters-scan --subject-id 26826330 --out "./posters" \
-  --cookie-cache "./stills/.douban_session.json" --json
+# Track A) Personage-filtered fetch (>99% fewer requests) + role-map + paged sheets
+python3 "$TOOL" fetch --subject-id 10590706 --out "./S3/stills" \
+  --by-personage --actors "娜塔莉·伊曼纽尔,黛安娜·里格" \
+  --role-map "./S3/characters.md" --cast-only --only-labeled --with-sheets --json
 
-# 4) Verify magic bytes, orientation, and resolution & archive downloaded original JPGs
-python3 "$TOOL" posters-archive --scan-json "./posters/_海报候选/posters_candidates.json" \
-  --downloads "/path/to/p2729586089.jpg,/path/to/p2696115160.jpg" --out "./posters" --clean-temp --json
+# Track B-1) Unified Poster (R) + Wallpaper (W) scan with auto overseas fallback
+python3 "$TOOL" posters-scan --subject-id 10590706 --out "./S3/posters" \
+  --media-type RW --region-mode auto --top 72 --json
+
+# Track B-2) Direct CDN l/public download (0.72s/img, FFD8FF & >=1000px verified)
+python3 "$TOOL" posters-download --selection "./S3/posters/selection.json" \
+  --out "./S3/posters" --min-long-edge 1000 --json
+
+# Track C) Batch multi-episode subtitle/audio-aligned frame sweeping
+python3 "$TOOL" extract-frames-batch --video-dir "./S3_videos" --sub-dir "./S3_subs" \
+  --out "./S3/stills" --actors-json "./missing_actors.json" \
+  --fps-scale auto --audio-align --sweep-step 4 --avoid-subs --with-sheets --json
+
+# Final QA) Atomic prune, lossless 2x2 PNG collages, and RMSE=0 verification
+python3 "$TOOL" prune --dir "./S3/stills" --keep "./S3/stills/keep.json" --subject-id 10590706 --json
+python3 "$TOOL" verify --dir "./S3/stills" --json
 ```
 
 ---
@@ -154,19 +160,23 @@ python3 "$TOOL" posters-archive --scan-json "./posters/_海报候选/posters_can
 ## 🛠️ CLI Reference & Project Structure
 
 <details>
-<summary><strong>Expand: All 9 CLI Subcommands</strong></summary>
+<summary><strong>Expand: All 13 CLI Subcommands</strong></summary>
 
-| Subcommand | Track | Description |
+| Subcommand | Phase / Track | Description |
 | :--- | :--- | :--- |
-| `inspect` | Stills | Lightweight probe of Cast list (`--cast-only`), total stills count, and guest visibility |
-| `fetch` | Stills | PoW solver, actor/labeled filters, concurrent detail & CDN downloads, resume, auto-paged sheets |
-| `sheets` | Stills | Standalone SHA-256 deduplicated & auto-paged contact sheets (default 260px, JPEG 75, 24/page) |
-| `prune` | Stills | Backup → prune → lossless 2×2 PNG collage → manifest/README update → SHA-256 & `RMSE = 0` verify |
-| `compose` | Stills | Partial or full lossless re-composition with RMSE verification after manual additions |
-| `extract-frame` | Stills | Lossless `ffmpeg` frame extraction from local video with optional `--recompose` |
-| `verify` | Stills | Standalone validation of counts, image magic bytes, SHA-256, and `RMSE = 0 (0)` |
-| `posters-scan` | Posters | No-login full poster scan, orientation tiering, real high-res dims, and fake-CN risk flags |
-| `posters-archive` | Posters | Strict validation (`JPEG` magic, orientation, `≥ 400px`) and standardized archiving + CSV manifest |
+| `search` | Phase 0 | Verify Douban `subject-id` via official `subject_suggest` API with `--year` filtering |
+| `reuse-season` | Phase 0 | Inherit prior-season character folders & universal wallpapers, apply `01_`..`04_` prefixes, diff missing actors |
+| `inspect` | Track A | Probe Cast list (`--cast-only`, `--role-map`), total stills count, and guest visibility |
+| `fetch` | Track A | `--by-personage` list filter, `--from-browser-json` bridge, `--role-map`, 403 circuit breaker, paged sheets |
+| `sheets` | Track A | Standalone SHA-256 deduplicated & auto-paged contact sheets (24/page) with `--include-non-role` |
+| `prune` | Track A | Backup → prune → `01_`..`04_` prefix → lossless 2×2 PNG collage → `RMSE = 0` verify (`--incremental`) |
+| `compose` | Track A | Partial or full lossless re-composition with `--reconcile-manifest` to sync `keep.json` & CSV |
+| `verify` | Track A | Validate counts, magic bytes, SHA-256, and `RMSE = 0 (0)` (backward-compatible with legacy `keep.json`) |
+| `posters-scan` | Track B | Unified `--media-type R\|W\|RW` scan, `--region-mode auto` overseas expansion, `--from-browser-json` bridge |
+| `posters-download` | Track B | Concurrent CDN `l/public` download (`0.72s/img`), `FFD8FF` & `--min-long-edge 1000` gate, `needs_raw_fallback` |
+| `posters-archive` | Track B | Strict validation (`JPEG` magic, orientation, resolution) & custom `--category` archiving for `Alt+Click` downloads |
+| `extract-frames-batch` | Track C | Multi-episode video/sub pairing, `23.976→25fps` & audio cross-correlation alignment, `--avoid-subs` dense sweep |
+| `extract-frame` | Track C | Single-actor lossless `ffmpeg` frame extraction with optional `--sweep` and `--recompose` |
 
 </details>
 
@@ -176,23 +186,24 @@ python3 "$TOOL" posters-archive --scan-json "./posters/_海报候选/posters_can
 ```text
 douban-character-kit/
 ├── LICENSE                                         # Non-Commercial Open-Source License (v1.0)
-├── plugin.json                                     # Antigravity plugin manifest (v1.5.0)
+├── plugin.json                                     # Antigravity plugin manifest (v1.6.0)
 ├── assets/
 │   ├── logo.svg                                    # Vector logo
 │   └── showcase.png                                # Anonymized contact sheet → 2×2 collage showcase
 ├── skills/actor-character-photos/
-│   ├── SKILL.md                                    # v3 dual-track SOP & full CLI parameter reference
+│   ├── SKILL.md                                    # v4 multi-season SOP, exit codes, Swarm rules & 13-command reference
 │   ├── references/
-│   │   ├── selection-rubric.md                     # Stills anchor rubric, keep.json schema & fake-CN poster checklist
-│   │   └── error-playbook.md                       # Production post-mortems & error handling playbook
+│   │   ├── selection-rubric.md                     # Stills anchor rubric, CN/overseas posters & wallpapers, local frame QA
+│   │   └── error-playbook.md                       # 5-run production post-mortems (incl. GoT S2/S3 9 patterns)
 │   └── scripts/
 │       ├── actor-character-photos                  # Short CLI wrapper script
-│       ├── actor_photos.py                         # Unified CLI entrypoint (9 subcommands)
-│       ├── douban_client.py                        # Shared HTTP/PoW/Cookie/Fail-Fast/Cast-only/cn_name module
-│       ├── stills_pipeline.py                      # Stills fetch, auto-paged sheets, prune/compose/RMSE & ffmpeg
-│       └── posters_pipeline.py                     # No-login poster scan, risk-flagged sheets & JPEG archive
+│       ├── actor_photos.py                         # Unified CLI entrypoint (13 subcommands + 5 exit codes)
+│       ├── douban_client.py                        # Shared HTTP/PoW/404/Gate/403-breaker/search/role-map/stdlib dims
+│       ├── stills_pipeline.py                      # by-personage / browser-json fetch, reuse-season, prune/compose/verify
+│       ├── posters_pipeline.py                     # Unified R+W scan, region-mode auto, CDN posters-download & archive
+│       └── video_frames.py                         # Multi-episode pairing, FPS/audio alignment & dense sweep (zero PIL)
 └── tests/
-    └── test_douban_kit.py                          # Offline unit test suite (8 test cases, zero network required)
+    └── test_douban_kit.py                          # Comprehensive offline unit test suite (zero network required)
 ```
 
 </details>
@@ -207,7 +218,7 @@ Run the offline unit test suite locally:
 python3 -m unittest discover -s tests -v
 ```
 
-> **Companion Plugin**: Works seamlessly with [**NarratoAI Film & TV Narration**](https://github.com/CaiJichang212/film-tv-narration) — build lossless actor-character reference collages and official Chinese posters with `douban-character-kit` first, then feed them into your narration pipeline for accurate multi-character recognition.
+> **Companion Plugin**: Works seamlessly with [**NarratoAI Film & TV Narration**](https://github.com/CaiJichang212/film-tv-narration) — build lossless actor-character reference collages and official poster/wallpaper libraries with `douban-character-kit` first, then feed them into your narration pipeline for accurate multi-character recognition.
 
 If this project helps your film analysis or narration workflow, please consider giving it a **Star ⭐**!
 

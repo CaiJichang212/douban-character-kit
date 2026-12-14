@@ -1,61 +1,93 @@
 ---
 name: actor-character-photos
-description: 从豆瓣剧照页按“演员-角色”分类高速下载剧照，自动分页生成去重联系表、视觉筛选每人最多 4 张高辨识度代表图并合成原分辨率无损 PNG 大图；同时支持扫描并下载中文版横版/竖版官方海报（点击“查看大图”下载原图 JPG 并校验归档）。触发词：演员-人物照片、演员剧照下载、豆瓣剧照分类、台词人物对应、人物照片拼接、正片补帧、中文海报下载、横版海报、竖版海报、查看大图、character stills、douban actor photos、douban posters。
+description: 多季全场景豆瓣「演员—角色」剧照、官方海报（中文/海外自动适配）与壁纸、以及本地正片批量字幕对齐扫帧工具链：支持条目检索核验、跨季资产复用、按演员列表过滤抓取、风控浏览器 JSON 桥接、CDN 原图高速直连下载、去重分页联系表、无损 PNG 拼图与 RMSE=0 校验。触发词：演员-人物照片、演员剧照下载、豆瓣剧照分类、跨季复用、台词人物对应、人物照片拼接、正片补帧、批量扫帧、中文海报下载、海外海报、豆瓣壁纸、横版海报、竖版海报、查看大图、character stills、douban actor photos、douban posters。
 ---
 
-# 演员-人物照片与中文海报处理技能（v3 高性能版）
+# 演员-人物照片与海报/壁纸处理技能（v4 多季全场景高性能版）
 
-从豆瓣条目建立**「演员—角色」剧照库**与**中文官方横版/竖版海报库**，服务影视解说与台词-人物对应。  
-核心原则：**分类依据可追溯、身份不猜、筛选重常规锚点、拼图不缩放、海报重官方真实性、海选与下载解耦、零多余轮次**。
+从豆瓣条目与本地正片高效构建**「演员—角色」剧照库**与**官方海报/壁纸库**，服务影视解说、拉片与台词-人物对应。  
+核心原则：**条目先核验、多季先复用、按人降维抓、风控零重试切换、CDN 优先直下、拼图不缩放、零 PIL 依赖、零多余轮次**。
 
 > **脚本绝对路径**：`~/.gemini/config/plugins/douban-character-kit/skills/actor-character-photos/scripts/actor_photos.py`  
-> 以下简写为 `TOOL`。**不要花轮次去读脚本源码探参**，全部子命令与参数已内联在下文。
+> 以下简写为 `TOOL`。**不要花轮次去读脚本源码探参**，全部 13 个子命令、参数与退出码已内联在下文。
 
 ---
 
-## 1. 适用范围
+## 1. 退出码速查（严格遵守 Fail-Fast）
 
-- **剧照库**：已有豆瓣 `subject-id`（纯数字），需按 `<演员名字>-<人物名字>` 建立剧中形象剧照库，每人保留 ≤4 张代表图并合成原分辨率无损 PNG 拼图（缺常规正脸时可选 `extract-frame` 从本地正片 `ffmpeg` 补帧）。
-- **中文海报**：需要下载豆瓣条目下的**横版 / 竖版中文官方海报**，并通过详情页点击 **「查看大图」** 获取原始 `.jpg` 文件归档到 `<海报目录>`（如 `0背景资料/海报`）。
+| 退出码 | 含义 | 必须动作 |
+|---:|---|---|
+| `0` | 成功（或 `extract-frame` 无本地视频静默跳过） | 继续下一步 |
+| `1` | 参数/业务/校验错误 | 检查 JSON `error` 字段修复参数 |
+| `2` | 沙箱断网 / DNS 不可达（`<1s` Fail-Fast） | **立即**以 `BypassSandbox: true` 重跑单条网络命令 |
+| `3` | HTTP 404 条目不存在（0 重试 Fail-Fast） | **0 重试**，立即跑 `search` 核实真实 `subject-id` |
+| `4` | `sec.douban.com/b` 登录/IP 风控或连续 5 次 403 熔断 | **0 重试**，立即切「浏览器导出 JSON → `--from-browser-json`」或 Track C 本地补帧 |
 
 ---
 
-## 2. v3 双轨并行工作流（剧照轨 + 海报轨）
+## 2. v4 多季全场景并行工作流
 
-若用户同时要求抓取剧照与下载海报，**第一轮立即并行启动** `fetch` 与 `posters-scan`（二者可共享同一份 `.douban_session.json`，或 `fetch` 结束后 `posters-scan` 通过 `--cookie-cache` 复用，无需重复解 PoW）。
+### Phase 0：前置核验与跨季复用（必做起点）
 
-### 轨道 A：演员—角色剧照（4 步完成）
+#### 0.1 核验真实 `subject-id`（严禁猜测或盲信外部搜索 ID）
+若用户未提供明确豆瓣 URL，**先跑 `search` 核验剧名、年份与季数**：
+```bash
+python3 TOOL search --query "权力的游戏 第三季" --year 2013 --limit 8 --json
+```
 
-#### 步骤 A1：确认条目与范围
-1. 确认豆瓣 `subject-id`、输出目录 `<OUT>`、是否指定目标演员（未指定则全量抓取，默认 `--cast-only` 仅解析「演员 Cast」区块）。
-2. 若用户已提供剧照页 URL 或截图，直接进入步骤 A2；仅不确定新条目是否游客可见时才先跑 1 次 `inspect --subject-id <id> --json`。
-3. **macOS 中文路径查看提示**：沙箱默认 `C` locale 下 `ls` 会把中文显示为 `????`，查看工作区中文目录时始终加 `LC_ALL=en_US.UTF-8`。
+#### 0.2 跨季资产复用与缺口计算（多季续作必跑）
+优先从最近一季向更早季依次传入 `--from-season`（前者覆盖后者），一键复用已有角色目录与通用设定/地图/家族徽章壁纸，默认写入 `01_`..`04_` 顺序前缀，并输出精确缺口清单（`reused_full` / `reused_shortfall` / `missing_targets`）：
+```bash
+python3 TOOL reuse-season \
+  --from-season "<S2剧照目录>" \
+  --from-season "<S1剧照目录>" \
+  --to-dir "<OUT>" \
+  --character-doc "<人物关系表.md>" \
+  --copy-universal-wallpapers \
+  --posters-from "<前季海报壁纸目录>" \
+  --posters-to "<POSTERS_OUT>" \
+  --json
+```
+- **macOS 中文路径**：沙箱默认 `C` locale 下 `ls` 会把中文显示为 `????`，查看中文目录始终加 `LC_ALL=en_US.UTF-8`。
 
-#### 步骤 A2：并发抓取 + 自动分页去重联系表
+---
+
+### Track A：演员—角色剧照（精准降维 + 抗风控桥接）
+
+#### A1：按演员精准过滤抓取（拒绝 N+1 详情页风暴）
+针对 Phase 0 产出的 `missing_targets` / `reused_shortfall`（或指定演员），**必须使用 `--by-personage`**（走 `appeared_personage_ids=<cid>` 列表过滤，将 2,500+ 详情页轰炸压至 ~14 次列表请求，直接推导 `l/public` CDN 大图）；欧美剧务必传 `--role-map` 防止缺 `(饰 XXX)` 坍塌进 `_非角色/`：
 ```bash
 python3 TOOL fetch \
   --subject-id <id> \
   --out "<OUT>" \
+  --by-personage \
+  --actors "演员A,演员B" \
+  --role-map "<人物关系表.md>" \
   --cast-only \
   --only-labeled \
-  --detail-workers 4 \
   --with-sheets \
   --max-per-sheet 24 \
   --json
 ```
-- **v3 关键增强**：
-  - `--cast-only`（默认开启）：仅从演职员页「演员 Cast」区块解析角色，且禁止空角色覆盖已有角色，彻底杜绝“主演兼任制片人被误归入 `_非角色`”。
-  - `--detail-workers 4`：详情页受控并发 + 全局令牌桶节流（遇 403/429 自动降速退避），900 张大剧耗时从 ~9 分钟压至 ~2–3 分钟。
-  - `--max-per-sheet 24`：先按 SHA-256 去重再按 24 张/页自动分页（`<演员>.jpg` 或 `<演员>_p1.jpg`、`_p2.jpg`），防止热门主角 100+ 张缩略图挤成超长糊图。
-  - **可选控量**：超大剧集可加 `--per-actor-cap 30`（每角色抓满 30 张即止）或 `--max-pages 0`（不限页全量扫描）。
-  - **Fail-Fast 退出码 `2`**：沙箱断网在 1 秒内以退出码 `2` 失败，直接以 `BypassSandbox: true` 重跑单条命令即可。
+- 全量抓取（单季新剧）可省去 `--by-personage --actors`，使用 `--detail-workers 4 --per-actor-cap 30`；分页断点续扫用 `--start-page <N>`。
+- 若旧数据仍含 `_非角色/`，用 `sheets --dir "<OUT>" --include-non-role --json` 补出联系表。
 
-#### 步骤 A3：分组并行视觉筛选（严禁主会话读大图）
-1. 将 `<OUT>/_联系表/*.jpg` 按 **每批 ≤6–8 张联系表** 拆分给多个轻量视觉子代理（`research` / `flash`）并行审看，**避免单子代理超载或把大图留在主上下文**。
-2. 对超 2 页的热门主角（如 `_p1`~`_p9`），优先审看前 2 页（按豆瓣热度排序最靠前）；配角单页表可合并到一个子代理。
-3. 严格按 [筛选细则](references/selection-rubric.md) 写出 `<OUT>/keep.json`（常规清晰正脸放首位、拒绝路透/发布会/拼接图、缺锚点标记 `⚠️ 缺常规清晰锚点`）。
+#### A2：遇退出码 `4`（`sec.douban.com/b`）零重试切换浏览器 JSON 桥接
+1. 已登录浏览器仅读取列表页并导出轻量 JSON（`{cast, stills}`），**不要在浏览器里逐张下载原图**；
+2. 交由 Python 并发直连豆瓣图片 CDN（`img*.doubanio.com` 带 `Referer`，无需 Cookie）高速拉取并生成分页联系表：
+```bash
+python3 TOOL fetch \
+  --from-browser-json "<browser_stills.json>" \
+  --out "<OUT>" \
+  --role-map "<人物关系表.md>" \
+  --with-sheets \
+  --max-per-sheet 24 \
+  --json
+```
 
-#### 步骤 A4：一键备份、清理、拼图与像素级校验
+#### A3：并行视觉筛选 + 无损拼图与清单对账
+1. 将 `<OUT>/_联系表/*.jpg` 按 **每子代理 ≤6–8 张联系表** 派发轻量视觉子代理（`flash`），按 [selection-rubric.md](references/selection-rubric.md) 写出 `<OUT>/keep.json`（常规清晰正脸放首位，缺常规正脸标记 `⚠️ 缺常规清晰锚点` 交 Track C）。
+2. 一键备份、清理、规范化 `01_`..`04_` 前缀、无损 2×2 PNG 拼图与 `RMSE = 0` 校验：
 ```bash
 python3 TOOL prune \
   --dir "<OUT>" \
@@ -63,105 +95,111 @@ python3 TOOL prune \
   --subject-id <id> \
   --json
 ```
-- `prune` 已内置备份文件数核对、无损拼图（`-gravity NorthWest -tile 2x -geometry +12+12`）、清单更新、`README.md` 写入、SHA-256 与 `RMSE = 0 (0)` 校验，以及 `_总览预览.jpg` 生成。**严禁再重复跑 `verify` 或把多张原分辨率 PNG 读入主上下文**。
+- 增量合并已有目录时加 `--incremental`；**严禁手动 `rm` 已归档图片**，增删换图后一律执行局部重拼并自动同步 `keep.json` 与 `_抓取清单.csv`：
+```bash
+python3 TOOL compose --dir "<OUT>" --actor "<演员-角色>" --reconcile-manifest --json
+python3 TOOL verify --dir "<OUT>" --json
+```
+- `verify` 已原生兼容 `keep.json` 顺序，零误报校验历史无前缀跨季复用拼图。
 
 ---
 
-### 轨道 B：中文版横版 / 竖版海报下载（海选与下载严格解耦）
+### Track B：海报与壁纸统一管线（CDN 直连快路径）
 
-> **铁律**：绝不在浏览器子代理里翻多页海选海报或逐张点详情页肉眼排查（极易导致上下文膨胀至 120k+ tokens 并耗时 10 分钟以上）。必须先用 Python 5–8 秒扫完全页、视觉子代理 1 轮锁定精确 `photo_id`，再派浏览器直达目标 ID 执行 `Alt+Click` 下载！
+> **铁律**：绝不在浏览器里翻页海选海报，也绝不默认用浏览器 `Alt+Click` 下载全部原图。默认走 `posters-scan`（5–10s）→ 1 轮视觉锁 ID → `posters-download`（CDN `l/public`，`0.72s/张`，较 `Alt+Click` 快 **8.4×**）。
 
-#### 步骤 B1：免登录高速扫描海报页与生成候选联系表
+#### B1：统一扫描海报（`R`）与壁纸（`W`）
 ```bash
 python3 TOOL posters-scan \
   --subject-id <id> \
   --out "<POSTERS_OUT>" \
+  --media-type RW \
+  --region-mode auto \
+  --top 72 \
+  --exclude-ids "<前季海报壁纸清单.csv>" \
   --cookie-cache "<OUT>/.douban_session.json" \
   --json
 ```
-- 5–10 秒内扫完全部海报页（`type=R`），自动按宽高比分出 `horizontal` / `vertical` / `square`，对中文地区候选并发拉取详情页提取真实 `大图尺寸` 并自动打上 `[!汉化/饭制/蓝光]` 风险标，输出：
-  - `<POSTERS_OUT>/_海报候选/横版候选.jpg`
-  - `<POSTERS_OUT>/_海报候选/竖版候选.jpg`
-  - `<POSTERS_OUT>/_海报候选/posters_candidates.json`
+- `--region-mode auto`：若中文地区 Tier-1 候选为 0（如海外美剧），自动无缝扩展为 `sortby=like` Top-72 官方原版海报，不再误杀 99% 官方海报；
+- 若返回退出码 `4`，已登录浏览器导出列表 JSON 后改跑 `posters-scan --from-browser-json "<raw.json>" --out "<POSTERS_OUT>" --media-type RW --json`。
 
-#### 步骤 B2：轻量视觉子代理 1 轮锁定精确 `photo_id`
-- 派 1 个视觉子代理只读 `_海报候选/横版候选*.jpg` 与 `竖版候选*.jpg`，按 [筛选细则 §5](references/selection-rubric.md) 核验画面**真实中文片名与官方质感**（剔除阿语/英语误标、民间汉化水印、饭制同人、蓝光盒装实拍），返回横版/竖版精确 `photo_id`（通常各 1–2 个，宁缺毋滥）。
+#### B2：1 轮视觉排雷锁定清单
+派 1 个轻量视觉子代理只读 `_海报候选/*.jpg` 与 `_壁纸候选/*.jpg`，按 [selection-rubric.md §5–§6](references/selection-rubric.md) 剔除四类“伪中文”陷阱（外语误标、民间汉化/YYeTs、同人涂鸦、硬贴宋体/蓝光盒），输出 `<selection.json>`（含 `pid`, `kind`, `orient`, `filename`）。
 
-#### 步骤 B3：浏览器子代理直达锁定 ID，点击「查看大图」下载 JPG
-派发 `browser` 子代理（`Model: "flash"`）时，提示词必须严格遵守以下协议：
-1. **禁止翻页海选**：仅访问 Step B2 锁定的精确列表 `https://movie.douban.com/photos/photo/<pid>/`。
-2. **先检登录态**：打开第 1 个锁定页后，检查页面是否存在“查看大图”链接且其 `href` 指向 `doubanio.com` 原图签名地址；若未登录或点击弹出 `accounts.douban.com` 登录框，**立即停止并上报 `BLOCKED / AUTH_REQUIRED` 请用户在右侧浏览器登录**（严禁尝试绕过登录或验证码）。
-3. **直用 `Alt+Click` 触发下载**：登录后豆瓣「查看大图」左键默认新标签预览、**不会自动下载文件**。直接对该链接执行 `Alt+Click`（`locator.click({ modifiers: ['Alt'] })`）配合 `page.waitForEvent('download')` 触发浏览器原生 JPG 文件下载。
-4. 回报每个 `photo_id` 在 `downloads_completed` 中的精确 `savePath`、`mimeType` 与 `totalBytes`。
-
-#### 步骤 B4：本地魔数/方向/分辨率强校验与归档
+#### B3：CDN `l/public` 多线程直连下载（默认快路径）
 ```bash
-python3 TOOL posters-archive \
-  --scan-json "<POSTERS_OUT>/_海报候选/posters_candidates.json" \
-  --downloads "/path/to/p2729586089.jpg,/path/to/p2696115160.jpg" \
+python3 TOOL posters-download \
+  --selection "<POSTERS_OUT>/selection.json" \
   --out "<POSTERS_OUT>" \
-  --clean-temp \
+  --min-long-edge 1000 \
   --json
 ```
-- 自动校验：**必须为真 `JPEG` 魔数**（拦截 `.webp`/HTML 登录页）、实测尺寸 `>= 400px` 且横/竖方向无误、与详情页 `大图尺寸` 一致，按 `<片名>_<横版|竖版>中文海报_p<id>.jpg` 归档并写出 `_海报清单.csv`。
+- 自动校验真 `JPEG` 魔数（`FF D8 FF`）与长边像素 `>= 1000px`，直接归档并写入/追加 UTF-8 BOM `_海报壁纸清单.csv`。
+
+#### B4：浏览器 `Alt+Click` 兜底（仅按需触发）
+**仅当** `posters-download` 返回非空 `needs_raw_fallback`（单张长边 `< 1000px` 或 CDN 403）或用户显式要求 `--require-raw` 时，才派 `browser` 子代理直达 `https://movie.douban.com/photos/photo/<pid>/`：
+1. 先检查「查看大图」`href` 是否指向 `doubanio.com`（未登录立即上报 `BLOCKED / AUTH_REQUIRED`，严禁尝试绕过登录/验证码）；
+2. 对「查看大图」执行 `Alt+Click`（`locator.click({ modifiers: ['Alt'] })`）触发原生 JPG 下载；
+3. 用 `posters-archive --scan-json ... --downloads ... --out "<POSTERS_OUT>" --category "<分类>" --clean-temp --json` 校验归档。
 
 ---
 
-## 3. 进阶子命令速查（补帧与局部重拼）
+### Track C：本地正片批量字幕对齐扫帧（豆瓣缺图闭环）
 
-### 本地正片 `ffmpeg` 补帧（无视频自动跳过）
+豆瓣对配角/新登场角色常存在覆盖盲区，严禁按单时间戳盲抽（反打镜头 + `23.976→25fps` / 片头双偏移会导致 >95% 失手）。统一使用 `extract-frames-batch` 一次收口：
+
 ```bash
-python3 TOOL extract-frame \
-  --dir "<OUT>" \
-  --actor "赵震雄-李材韩" \
-  --time "00:08:54" \
-  --video-dir "<项目视频目录>" \
-  --name "正片补帧_08m54s.png" \
-  --recompose \
+python3 TOOL extract-frames-batch \
+  --video-dir "<视频目录>" \
+  --sub-dir "<字幕目录>" \
+  --out "<OUT>" \
+  --actors-json "<缺口角色与别名.json>" \
+  --fps-scale auto \
+  --audio-align \
+  --sweep-step 4 \
+  --max-candidates 24 \
+  --avoid-subs \
+  --with-sheets \
   --json
 ```
-- 未找到视频时返回 `status: "skipped"` 并以退出码 `0` 正常结束；目录已有 4 张图时需传 `--replace <旧文件名>`。
-
-### 人工补图/调序后局部重拼
-```bash
-python3 TOOL compose --dir "<OUT>" --actor "赵震雄-李材韩" --json
-```
+- 自动按集号正则（`S03E05` / `E05` / `第05集`）配对多集 `.mp4`/`.mkv` 与 `.ass`/`.srt`；优先提取 `.ass` `[Character]` 标记，自动检测 `25fps` vs `23.976fps` 并通过 300–3400Hz 语音频段互相关校准删减/片头偏移，以 4s 步进避让字幕间隙抽帧，并输出 `_联系表_补帧/<角色>.jpg`。
+- 视觉子代理按 [selection-rubric.md §7](references/selection-rubric.md) 核验目标演员正脸、剔除反打他人/片尾/字幕遮挡帧后并入角色目录，执行 `compose --reconcile-manifest` 与 `verify`。
+- 单角色手工补帧仍可用 `extract-frame --dir "<OUT>" --actor "<角色>" --time "00:08:54" --video-dir "<视频目录>" --sweep --recompose --json`。
 
 ---
 
-## 4. 全量 CLI 参数速查
+## 3. Swarm 并行编排铁律
+
+1. **严格解耦 CDN 下载与串行浏览器任务**：Track B 视觉筛选一旦锁定清单，**立即**派发 `posters-download`（18s 完工），严禁让其等待仍在跑的浏览器剧照采集任务。
+2. **长任务心跳约定**：主控发起耗时 >60s 的后台命令或非 Swarm `browser` 子代理前，在看板发一条简短进度说明（标明正在等待的外部任务），防止 `monitor` 因盲区触发误报。
+3. **零 `PIL` 依赖铁律**：macOS Homebrew Python（如 3.14）默认无 `Pillow`。全链路禁止 `import PIL`，图片尺寸解析使用内置纯标准库（`struct.unpack`），拼接与联系表使用 ImageMagick `montage`。
+4. **上下文隔离**：严禁在主会话中批量读取高分辨率原图或完整 PNG 拼图；所有联系表分片由 `flash` 视觉子代理消化，终检仅看 `_人物拼图/_总览预览.jpg`。
+
+---
+
+## 4. 全量 CLI 参数速查（13 个子命令）
 
 | 子命令 | 常用参数 |
 |---|---|
-| `inspect` | `--subject-id <id>` `--subtype a\|o\|c\|w` `--cast-only` / `--include-crew` `--cookie-cache <p>` `--json` |
-| `fetch` | `--subject-id <id>` `--out <dir>` `--actors "A,B"` `--only-labeled` `--cast-only` / `--include-crew` `--detail-workers 4` `--img-workers 6` `--per-actor-cap N` `--max-pages 30\|0` `--limit N` `--with-sheets` `--max-per-sheet 24` `--max-sheets-per-actor N` `--cookie-cache <p>` `--cookie-file <p>` `--no-resume` `--force` `--json` |
-| `sheets` | `--dir <dir>` `--thumb 260` `--tile 4` `--quality 75` `--max-per-sheet 24` `--max-sheets-per-actor N` `--include-unlabeled` `--include-duplicates` `--json` |
-| `prune` | `--dir <dir>` `--keep <json>` `--subject-id <id>` `--tile 2` `--gap 12` `--clean-temp` `--no-overview` `--dry-run` `--json` |
-| `compose` | `--dir <dir>` `--actor <dir_name>`（可多次） `--tile 2` `--gap 12` `--json` |
-| `extract-frame` | `--dir <dir>` `--actor <dir_name>` `--time <ts>` `--video <file>` `--video-dir <dir>` `--name <png>` `--replace <old>` `--recompose` `--json` |
+| `search` | `--query <词>` `--year <YYYY>` `--limit 8` `--cookie-cache <p>` `--json` |
+| `reuse-season` | `--from-season <dir>`（可多次，先高优） `--to-dir <dir>` `--character-doc <md>` `--exclude-actors "A,B"` `--normalize-prefix` / `--no-normalize-prefix` `--copy-universal-wallpapers` `--posters-from <dir>` `--posters-to <dir>` `--json` |
+| `inspect` | `--subject-id <id>` `--subtype a\|o\|c\|w` `--cast-only` / `--include-crew` `--role-map <p>`（可多次） `--cookie-cache <p>` `--json` |
+| `fetch` | `--subject-id <id>` `--out <dir>` `--by-personage` / `--no-by-personage` `--actors "A,B"` `--role-map <p>`（可多次） `--from-browser-json <p>` `--only-labeled` `--cast-only` / `--include-crew` `--sortby like\|time\|size\|actor` `--detail-workers 4` `--img-workers 6` `--per-actor-cap N` `--start-page N` `--max-pages 30\|0` `--limit N` `--with-sheets` `--max-per-sheet 24` `--max-sheets-per-actor N` `--include-non-role` `--cookie-cache <p>` `--cookie-file <p>` `--no-resume` `--force` `--json` |
+| `sheets` | `--dir <dir>` `--thumb 260` `--tile 4` `--quality 75` `--max-per-sheet 24` `--max-sheets-per-actor N` `--include-unlabeled` `--include-non-role` `--include-duplicates` `--json` |
+| `prune` | `--dir <dir>` `--keep <json>` `--subject-id <id>` `--tile 2` `--gap 12` `--prefix-order` / `--no-prefix-order` `--incremental` `--clean-temp` `--no-overview` `--dry-run` `--json` |
+| `compose` | `--dir <dir>` `--actor <dir_name>`（可多次） `--tile 2` `--gap 12` `--reconcile-manifest` `--json` |
+| `extract-frame` | `--dir <dir>` `--actor <dir_name>` `--time <ts>` `--video <file>` `--video-dir <dir>` `--name <png>` `--replace <old>` `--sweep` `--sweep-offsets "-4,-2,0,2,4"` `--sweep-step 4` `--recompose` `--json` |
+| `extract-frames-batch` | `--video-dir <dir>` `--sub-dir <dir>` `--out <dir>` `--spec` / `--actors-json <json>` `--actors "A,B"` `--fps-scale auto\|1.0\|0.95904` `--sub-offset <sec>` `--audio-align` `--sweep-step 4` `--max-candidates 24` `--avoid-subs` `--with-sheets` `--workers 4` `--json` |
 | `verify` | `--dir <dir>` `--gap 12` `--skip-rmse` `--json` |
-| `posters-scan` | `--subject-id <id>` `--out <dir>` `--max-pages 15\|0` `--detail-workers 4` `--img-workers 6` `--cookie-cache <p>` `--cookie-file <p>` `--thumb 280` `--tile 4` `--max-per-sheet 24` `--json` |
-| `posters-archive` | `--out <dir>` `--downloads <p1,p2>`（可多次） `--scan-json <json>` `--title <片名>` `--orient <pid=horizontal\|vertical>` `--strict-dims` `--clean-temp` `--json` |
+| `posters-scan` | `--subject-id <id>` `--out <dir>` `--media-type R\|W\|RW` `--region-mode auto\|cn\|all\|en` `--sortby like\|time\|size` `--top 72` `--exclude-ids <p>` `--from-browser-json <p>` `--max-pages 15\|0` `--detail-workers 4` `--img-workers 6` `--cookie-cache <p>` `--cookie-file <p>` `--thumb 280` `--tile 4` `--max-per-sheet 24` `--json` |
+| `posters-download` | `--selection <json>` `--out <dir>` `--scan-json <json>` `--min-long-edge 1000` `--require-raw` `--workers` / `--img-workers 6` `--source <标签>` `--clean-temp` `--json` |
+| `posters-archive` | `--out <dir>` `--downloads <p1,p2>`（可多次） `--scan-json <json>` `--title <片名>` `--category <分类>` `--names-json <json>` `--orient <pid=horizontal\|vertical>` `--strict-dims` `--clean-temp` `--json` |
 
 ---
 
-## 5. 错误处理速查（完整复盘见 [error-playbook.md](references/error-playbook.md)）
-
-| 现象 | 处理 |
-|---|---|
-| 退出码 `2`（`网络不可达/DNS解析失败`） | 沙箱断网触发 Fail-Fast，直接以 `BypassSandbox: true` 重跑单条命令 |
-| 返回“载入中...”挑战页 | 自动解 SHA-512 PoW 并 POST 至 `sec.douban.com/c`，Cookie 自动缓存跨命令复用 |
-| 主演兼任制片人被归入 `_非角色` | v3 默认 `--cast-only` + 非空角色保护已根治；老数据勿混用 `--include-crew` |
-| 译名含 `-` 或中间字母被截断 | v3 `cn_name()` 已支持 `古古·姆巴塔-劳`、`理查德·E·格兰特`、`T·瑞安·莫尼` |
-| 热门主角联系表过长糊成一团 | v3 `sheets`/`fetch --with-sheets` 默认 24 张/页自动分页（`_p1.jpg`/`_p2.jpg`） |
-| 浏览器点“查看大图”只预览不下载 | 登录后对“查看大图”使用 `Alt+Click` 触发原生 JPG 下载，先检 `href` 再点 |
-| 标 `中国大陆` 海报实为阿语/汉化/饭制 | 先跑 `posters-scan` 打风险标，再由视觉子代理核验中文片名与官方质感 |
-| macOS 终端中文目录显示 `????` | 命令前加 `LC_ALL=en_US.UTF-8` |
-
----
-
-## 6. 交付要求
+## 5. 交付要求
 
 向用户返回：
-1. **剧照库**：输出目录、备份目录、各演员保留数与拼图尺寸、RMSE 像素无损校验结果（由脚本实测给出）、缺常规锚点告警（如有）、删除统计及未视听核验边界说明；
-2. **海报库**（如执行）：输出目录、横/竖版归档文件路径、实测格式（`JPEG`）与分辨率尺寸、全页排查与排除说明（若缺官方中文横版/竖版须如实告知，严禁凑数）。
+1. **剧照库**：输出目录、备份目录、复用/新增角色统计、拼图尺寸与 `verify` `RMSE = 0 (0)` 实测结果、缺常规锚点告警（如有）与本地补帧来源说明；
+2. **海报/壁纸库**（如执行）：输出目录、归档路径、下载渠道（CDN `l/public` vs `Alt+Click` 兜底）、实测 `JPEG` 格式与像素尺寸，以及“伪中文/同人/水印”排除说明（若无官方中文版须如实告知，严禁凑数）。
+3. 完整踩坑与恢复手册见 [error-playbook.md](references/error-playbook.md)，筛选细则见 [selection-rubric.md](references/selection-rubric.md)。

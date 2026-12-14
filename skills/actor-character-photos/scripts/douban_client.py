@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """豆瓣公共网络客户端、演职员解析与图像工具集（douban-character-kit v3）。"""
+import csv
 import hashlib
 import json
 import os
@@ -12,6 +13,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
+from pathlib import Path
 
 try:
     import requests
@@ -22,6 +25,15 @@ except ImportError as exc:  # pragma: no cover
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_NETWORK_BLOCKED = 2
+EXIT_NOT_FOUND = 3
+EXIT_GATE_BLOCKED = 4
+
+GATE_MARKERS = (
+    "sec.douban.com/b",
+    "accounts.douban.com",
+    "登录跳转页",
+    "检测到有异常请求",
+)
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -32,12 +44,18 @@ HEADERS = {
     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
 }
 SEC_URL = "https://sec.douban.com/c"
+SUGGEST_URL = "https://movie.douban.com/j/subject_suggest?q={query}"
 PHOTOS_URL = ("https://movie.douban.com/subject/{sid}/photos"
               "?type=S&start={start}&sortby=actor&size=a&subtype={subtype}"
               "&appeared_personage_ids=[]")
+PHOTOS_BY_PERSONAGE_URL = ("https://movie.douban.com/subject/{sid}/photos"
+                           "?type=S&start={start}&sortby={sortby}&size=a&subtype=a"
+                           "&appeared_personage_ids={pid}")
 POSTERS_URL = ("https://movie.douban.com/subject/{sid}/photos"
                "?type=R&start={start}&sortby=like&size=a&subtype=a"
                "&appeared_personage_ids=")
+WALLPAPERS_URL = ("https://movie.douban.com/subject/{sid}/photos"
+                  "?type=W&start={start}&sortby={sortby}&size=a&subtype=a")
 CAST_URL = "https://movie.douban.com/subject/{sid}/celebrities"
 SUBJECT_URL = "https://movie.douban.com/subject/{sid}/"
 
@@ -49,6 +67,32 @@ COOKIE_TTL_SECONDS = 6 * 3600
 
 class NetworkBlockedError(RuntimeError):
     """确定性网络/DNS 不可达错误（如无网沙箱），不应重试。"""
+
+
+class DoubanNotFoundError(RuntimeError):
+    """豆瓣页面不存在（HTTP 404 或页面不存在），应立即失败不重试。"""
+
+
+class DoubanGateBlockedError(RuntimeError):
+    """命中豆瓣登录跳转/风控门禁或连续 403 熔断，应立即失败不重试。"""
+
+
+def is_gate_html(text: str, url: str = "") -> bool:
+    """判断响应内容或最终 URL 是否命中豆瓣登录/风控门禁。
+
+    注意：对可自动求解的 `sec.douban.com/c` PoW 挑战页（含 `name="cha"`）必须返回 False。
+    """
+    u = str(url or "")
+    t = str(text or "")
+    u_lower = u.lower()
+    if "sec.douban.com/b" in u_lower or "accounts.douban.com" in u_lower:
+        return True
+    if 'name="cha"' in t:
+        return False
+    for marker in GATE_MARKERS:
+        if marker in t or marker in u:
+            return True
+    return False
 
 
 def log(msg):
@@ -241,6 +285,8 @@ def _jpeg_dims(fh):
         if len(seg_len_b) < 2:
             return None
         seg_len = struct.unpack(">H", seg_len_b)[0]
+        if seg_len < 2:
+            return None
         if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
                       0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
             sof = fh.read(5)
@@ -253,8 +299,9 @@ def _jpeg_dims(fh):
 
 def image_size_tuple(path):
     """纯 Python 零子进程读取 WebP/PNG/JPEG 像素尺寸，必要时回退 identify/magick。"""
+    p = os.fspath(path)
     try:
-        with open(path, "rb") as fh:
+        with open(p, "rb") as fh:
             head = fh.read(64)
             fmt = detect_image_format(head)
             if fmt == "webp":
@@ -272,18 +319,24 @@ def image_size_tuple(path):
     except OSError:
         return None
 
-    for cmd in (["identify", "-format", "%wx%h", path],
-                ["magick", "identify", "-format", "%wx%h", path]):
+    for cmd in (["identify", "-format", "%w %h", p],
+                ["magick", "identify", "-format", "%w %h", p]):
         if not shutil.which(cmd[0]):
             continue
         try:
             out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip()
-            m = re.match(r"^(\d+)x(\d+)$", out)
+            m = re.match(r"^(\d+)[\sx]+(\d+)$", out)
             if m:
                 return int(m.group(1)), int(m.group(2))
         except Exception:  # noqa: BLE001
             pass
     return None
+
+
+def get_image_dimensions(path: str | Path) -> tuple[int, int]:
+    """纯标准库读取 PNG/JPEG/WebP 尺寸（必要时回退 identify），绝不导入 PIL。"""
+    sz = image_size_tuple(path)
+    return sz if sz else (0, 0)
 
 
 def image_dims(path):
@@ -342,6 +395,235 @@ def load_cookie_file(session, cookie_file):
     return count
 
 
+def parse_suggest_items(
+    items: list[dict],
+    year: str | None = None,
+    limit: int = 8,
+) -> list[dict]:
+    """规范化豆瓣 `/j/subject_suggest` 返回条目并支持按年份过滤。"""
+    target_year = str(year).strip() if year is not None and str(year).strip() else None
+    results: list[dict] = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "").strip()
+        sid = str(item.get("id") or item.get("subject_id") or "").strip()
+        if not sid and url:
+            m = re.search(r"/subject/(\d+)", url)
+            if m:
+                sid = m.group(1)
+        if not sid:
+            continue
+        if not url:
+            url = SUBJECT_URL.format(sid=sid)
+        item_year = str(item.get("year") or "").strip()
+        if target_year and item_year != target_year:
+            continue
+        results.append({
+            "subject_id": sid,
+            "title": str(item.get("title") or "").strip(),
+            "sub_title": str(item.get("sub_title") or "").strip(),
+            "year": item_year,
+            "type": str(item.get("type") or "").strip(),
+            "url": url,
+        })
+    if limit is not None and limit >= 0:
+        return results[:limit]
+    return results
+
+
+def _clean_md_cell(text: str) -> str:
+    s = str(text or "").strip()
+    s = re.sub(r"[`*]+", "", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _store_role_entry(mapping: dict[str, str], actor: str, role: str) -> None:
+    a = _clean_md_cell(actor)
+    r = _clean_md_cell(role)
+    if not a or not r:
+        return
+    # 拆分可能由 `/` 隔开的多个别名（如 "Peter Dinklage / 彼特·丁拉基"）
+    candidates = [a]
+    if "/" in a:
+        candidates.extend(p.strip() for p in a.split("/") if p.strip())
+    for cand in candidates:
+        if not cand:
+            continue
+        mapping[cand] = r
+        cn = cn_name(cand)
+        if cn:
+            mapping[cn] = r
+            if cand.startswith(cn) and len(cand) > len(cn):
+                en_tail = cand[len(cn):].strip(" -/()（）")
+                if en_tail:
+                    mapping[en_tail] = r
+
+
+def _decode_text_file(path: str | Path) -> str:
+    raw = Path(path).read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace")
+    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def load_role_map(paths: list[str] | str) -> dict[str, str]:
+    """从 .json / .csv / .md 文件加载 `{actor_key: role_name}` 映射表。"""
+    if not paths:
+        return {}
+    path_list = [paths] if isinstance(paths, (str, Path)) else list(paths)
+    mapping: dict[str, str] = {}
+
+    for p in path_list:
+        if not p:
+            continue
+        fp = Path(p)
+        if not fp.is_file():
+            log(f"[warn] role-map 文件不存在，已跳过：{fp}")
+            continue
+        suffix = fp.suffix.lower()
+        text = _decode_text_file(fp)
+
+        if suffix == ".json":
+            try:
+                data = json.loads(text)
+            except Exception as exc:  # noqa: BLE001
+                log(f"[warn] 解析 role-map JSON 失败（{fp}）：{exc}")
+                continue
+            if isinstance(data, dict):
+                # 既支持 {actor: role}，也兼容 {"roles": [...]} / {"actors": [...]}
+                if all(isinstance(v, str) for v in data.values()):
+                    for k, v in data.items():
+                        _store_role_entry(mapping, str(k), v)
+                else:
+                    for key in ("roles", "actors", "cast", "items"):
+                        val = data.get(key)
+                        if isinstance(val, list):
+                            for item in val:
+                                if isinstance(item, dict):
+                                    actor = item.get("actor") or item.get("演员") or item.get("name") or ""
+                                    role = item.get("role") or item.get("角色") or item.get("character") or ""
+                                    _store_role_entry(mapping, str(actor), str(role))
+            elif isinstance(data, list):
+                for item in data:
+                    if isinstance(item, dict):
+                        actor = item.get("actor") or item.get("演员") or item.get("name") or ""
+                        role = item.get("role") or item.get("角色") or item.get("character") or ""
+                        _store_role_entry(mapping, str(actor), str(role))
+
+        elif suffix == ".csv":
+            reader = csv.DictReader(text.splitlines())
+            if not reader.fieldnames:
+                continue
+            fields = [f.strip() for f in reader.fieldnames if f is not None]
+            actor_col = next(
+                (f for f in fields if f.lower() in ("演员", "actor", "演员名", "演职员", "name", "中文名")),
+                None,
+            )
+            role_col = next(
+                (f for f in fields if f.lower() in ("角色", "role", "角色名", "character", "饰演角色")),
+                None,
+            )
+            if actor_col is None and role_col is None and len(fields) >= 2:
+                actor_col, role_col = fields[0], fields[1]
+            if not actor_col or not role_col:
+                continue
+            for row in reader:
+                _store_role_entry(mapping, row.get(actor_col, ""), row.get(role_col, ""))
+
+        elif suffix in (".md", ".markdown", ".txt"):
+            lines = text.splitlines()
+            table_actor_idx = None
+            table_role_idx = None
+            for raw_line in lines:
+                line = raw_line.strip()
+                if not line:
+                    table_actor_idx = None
+                    table_role_idx = None
+                    continue
+                if "|" in line:
+                    cells = [_clean_md_cell(c) for c in line.strip("|").split("|")]
+                    if all(re.fullmatch(r"[:\-\s]*", c) for c in cells):
+                        continue
+                    lower_cells = [c.lower() for c in cells]
+                    has_actor_hdr = any(
+                        any(k in lc for k in ("演员", "actor", "演职员"))
+                        for lc in lower_cells
+                    )
+                    has_role_hdr = any(
+                        any(k in lc for k in ("角色", "role", "人物", "character"))
+                        for lc in lower_cells
+                    )
+                    if has_actor_hdr and has_role_hdr:
+                        table_actor_idx = next(
+                            i for i, lc in enumerate(lower_cells)
+                            if any(k in lc for k in ("演员", "actor", "演职员"))
+                        )
+                        table_role_idx = next(
+                            i for i, lc in enumerate(lower_cells)
+                            if any(k in lc for k in ("角色", "role", "人物", "character"))
+                        )
+                        continue
+                    if (table_actor_idx is not None and table_role_idx is not None
+                            and max(table_actor_idx, table_role_idx) < len(cells)):
+                        _store_role_entry(mapping, cells[table_actor_idx], cells[table_role_idx])
+                        continue
+                else:
+                    table_actor_idx = None
+                    table_role_idx = None
+
+                # Markdown bullet / list line:
+                # 1) "角色 — Role (Actor)" / "角色 - Role (Actor)" / "角色（Actor）"
+                clean_item = re.sub(r"^\s*(?:[-*+•]|\d+[.)])\s+", "", line).strip()
+                if not clean_item or clean_item.startswith("#"):
+                    continue
+                m_paren = re.match(
+                    r"^(.+?)\s*(?:[—–\-]\s*[^()（）]+?)?\s*[（(]([^()（）]+)[)）]\s*$",
+                    clean_item,
+                )
+                if m_paren:
+                    role_part = _clean_md_cell(m_paren.group(1))
+                    actor_part = _clean_md_cell(m_paren.group(2))
+                    # 去掉 role_part 末尾残留的破折号
+                    role_part = re.split(r"\s*[—–]\s*", role_part)[0].strip()
+                    if actor_part and role_part:
+                        _store_role_entry(mapping, actor_part, role_part)
+                        continue
+                # 2) "演员-角色" / "演员：角色" / "演员: 角色"
+                m_pair = re.match(r"^([^:：\-—–]+?)\s*[:：\-—–]\s*(.+)$", clean_item)
+                if m_pair:
+                    left = _clean_md_cell(m_pair.group(1))
+                    right = _clean_md_cell(m_pair.group(2))
+                    if left and right:
+                        _store_role_entry(mapping, left, right)
+
+    return mapping
+
+
+def _lookup_role_map(role_map: dict[str, str] | None, name: str, raw_name: str) -> str | None:
+    if not role_map:
+        return None
+    candidates = [name, cn_name(name), raw_name, cn_name(raw_name)]
+    if raw_name and name and raw_name.startswith(name) and len(raw_name) > len(name):
+        en_tail = raw_name[len(name):].strip(" -/()（）")
+        if en_tail:
+            candidates.append(en_tail)
+    for key in candidates:
+        if key and key in role_map and role_map[key]:
+            return role_map[key]
+    lower_map = {k.lower(): v for k, v in role_map.items() if k and v}
+    for key in candidates:
+        if key and key.lower() in lower_map:
+            return lower_map[key.lower()]
+    return None
+
+
 class DoubanClient:
     """线程安全的豆瓣请求客户端：PoW 求解、Cookie 共享、Fail-Fast 与受控并发限流。"""
 
@@ -352,12 +634,14 @@ class DoubanClient:
         self.retries = retries
         self.cookie_path = cookie_path
         self.cookie_file = cookie_file
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._rate_lock = threading.Lock()
         self._next_req_at = 0.0
         self._local = threading.local()
         self._cookie_snapshot = []
         self._cookie_version = 0
+        self._consecutive_403 = 0
+        self.max_consecutive_403 = 5
         self._load_cookies()
         if cookie_file:
             load_cookie_file(self.s, cookie_file)
@@ -437,6 +721,31 @@ class DoubanClient:
             return
         time.sleep(self.delay + random.uniform(0.03, 0.12))
 
+    def _check_response_status(self, r, url):
+        """统一检测 404/页面不存在、登录/风控门禁、以及连续 403 熔断。"""
+        self._local.resp_checked = True
+        status = getattr(r, "status_code", 0)
+        text = getattr(r, "text", "") or ""
+        final_url = getattr(r, "url", "") or ""
+
+        if status == 404 or "页面不存在" in text:
+            raise DoubanNotFoundError(f"豆瓣页面不存在（HTTP {status}）：{url}")
+        if is_gate_html(text, final_url):
+            raise DoubanGateBlockedError(
+                f"命中豆瓣登录/风控门禁（HTTP {status}，url={final_url or url}）"
+            )
+        if status == 403:
+            with self._lock:
+                self._consecutive_403 += 1
+                c403 = self._consecutive_403
+            if c403 >= self.max_consecutive_403:
+                raise DoubanGateBlockedError(
+                    f"连续 {c403} 次 HTTP 403，触发门禁熔断：{url}"
+                )
+        elif status == 200 and 'name="cha"' not in text:
+            with self._lock:
+                self._consecutive_403 = 0
+
     def _solve_with_session(self, sess, url, headers=None):
         req_headers = {**HEADERS, **(headers or {})}
         try:
@@ -448,7 +757,8 @@ class DoubanClient:
                 ) from exc
             raise
 
-        if 'name="cha"' not in r.text:
+        self._check_response_status(r, url)
+        if 'name="cha"' not in (getattr(r, "text", "") or ""):
             return r
 
         # 挑战求解串行化，避免多线程重复解 PoW
@@ -457,7 +767,8 @@ class DoubanClient:
             for c in self._cookie_snapshot:
                 sess.cookies.set(c["name"], c["value"], domain=c["domain"], path=c["path"])
             r_retry = sess.get(url, headers=req_headers, timeout=30)
-            if 'name="cha"' not in r_retry.text:
+            self._check_response_status(r_retry, url)
+            if 'name="cha"' not in (getattr(r_retry, "text", "") or ""):
                 return r_retry
 
             r = r_retry
@@ -489,6 +800,7 @@ class DoubanClient:
                          "Content-Type": "application/x-www-form-urlencoded"},
                 allow_redirects=True, timeout=30,
             )
+            self._check_response_status(resp, url)
             if resp.status_code == 200 and 'name="cha"' not in resp.text:
                 for c in sess.cookies:
                     self.s.cookies.set(c.name, c.value, domain=c.domain, path=c.path)
@@ -504,7 +816,10 @@ class DoubanClient:
                 self.acquire_rate_slot()
             sess = self._get_thread_session()
             try:
+                self._local.resp_checked = False
                 r = self._solve_with_session(sess, url, headers=extra_headers)
+                if not getattr(self._local, "resp_checked", False):
+                    self._check_response_status(r, url)
                 if r.status_code == 200 and 'name="cha"' not in r.text:
                     return r
                 last = r.status_code if r.status_code != 200 else "仍返回挑战页"
@@ -512,7 +827,7 @@ class DoubanClient:
                     with self._lock:
                         self.delay = min(max(self.delay * 1.8, 0.7), 2.5)
                 log(f"[http] {url} -> {last}，重试 {i + 1}/{self.retries}（当前间隔 {self.delay:.2f}s）")
-            except NetworkBlockedError:
+            except (NetworkBlockedError, DoubanNotFoundError, DoubanGateBlockedError):
                 raise
             except Exception as exc:  # noqa: BLE001
                 if is_network_blocked_exc(exc):
@@ -523,6 +838,26 @@ class DoubanClient:
                 log(f"[http] {url} 异常：{exc}")
             time.sleep(1.5 + i * 2)
         raise RuntimeError(f"请求失败：{url}（最后一次：{last}）")
+
+    def search_subjects(
+        self,
+        query: str,
+        year: str | None = None,
+        limit: int = 8,
+    ) -> list[dict]:
+        """调用豆瓣 subject_suggest 接口搜索条目并按需过滤年份。"""
+        q = urllib.parse.quote(str(query or "").strip())
+        if not q:
+            return []
+        url = SUGGEST_URL.format(query=q)
+        r = self.get(url, referer="https://movie.douban.com/")
+        try:
+            data = r.json()
+        except Exception:  # noqa: BLE001
+            data = json.loads(r.text or "[]")
+        if not isinstance(data, list):
+            return []
+        return parse_suggest_items(data, year=year, limit=limit)
 
 
 def _extract_celebrity_id(li):
@@ -555,7 +890,7 @@ def _record_cast_entry(cast, cast_by_id, rows, name, cid, role, raw_name, role_r
     })
 
 
-def fetch_cast(client, sid, cast_only=True):
+def fetch_cast(client, sid, cast_only=True, role_map: dict[str, str] | None = None):
     """解析豆瓣演职员表。
 
     返回 `(cast, rows, cast_by_id)`:
@@ -567,7 +902,7 @@ def fetch_cast(client, sid, cast_only=True):
     for url in (CAST_URL.format(sid=sid), SUBJECT_URL.format(sid=sid)):
         try:
             r = client.get(url)
-        except NetworkBlockedError:
+        except (NetworkBlockedError, DoubanNotFoundError, DoubanGateBlockedError):
             raise
         except RuntimeError:
             continue
@@ -593,7 +928,7 @@ def fetch_cast(client, sid, cast_only=True):
                         continue
                     cid = _extract_celebrity_id(li)
                     role_raw = role_el.get_text(" ", strip=True) if role_el else ""
-                    role = parse_role_text(role_raw)
+                    role = parse_role_text(role_raw) or _lookup_role_map(role_map, name, raw_name)
                     _record_cast_entry(cast, cast_by_id, rows, name, cid, role, raw_name, role_raw, url)
                     found += 1
         else:
@@ -608,7 +943,7 @@ def fetch_cast(client, sid, cast_only=True):
                     continue
                 cid = _extract_celebrity_id(li)
                 role_raw = role_el.get_text(" ", strip=True) if role_el else ""
-                role = parse_role_text(role_raw)
+                role = parse_role_text(role_raw) or _lookup_role_map(role_map, name, raw_name)
                 _record_cast_entry(cast, cast_by_id, rows, name, cid, role, raw_name, role_raw, url)
                 found += 1
 
